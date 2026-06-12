@@ -45,7 +45,7 @@ public class CardController {
 
         Balance balance = card.getBalance(request.category()).orElseThrow();
         return ResponseEntity.ok(new BalanceResponse(
-                request.category().name(), balance.getAmount(), balance.getLastUpdated()));
+                request.category().name(), balance.getAmount(), balance.getLastUpdated(), card.getCategoryStatus(request.category())));
     }
 
     @Operation(summary = "Query balance for a category")
@@ -60,7 +60,7 @@ public class CardController {
                 .orElseThrow(() -> new IllegalArgumentException("Invalid category"));
 
         return ResponseEntity.ok(new BalanceResponse(
-                cat.name(), balance.getAmount(), balance.getLastUpdated()));
+                cat.name(), balance.getAmount(), balance.getLastUpdated(), card.getCategoryStatus(cat)));
     }
 
     @Operation(summary = "Get transaction history for a card")
