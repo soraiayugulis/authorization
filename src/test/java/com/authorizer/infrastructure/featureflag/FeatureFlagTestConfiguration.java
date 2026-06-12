@@ -10,6 +10,8 @@ public class FeatureFlagTestConfiguration {
     @Bean
     @Primary
     public FakeFeatureFlagClient fakeFeatureFlagClient() {
-        return new FakeFeatureFlagClient();
+        FakeFeatureFlagClient client = new FakeFeatureFlagClient();
+        client.setFlag("ft-categories-on-off", true);
+        return client;
     }
 }
