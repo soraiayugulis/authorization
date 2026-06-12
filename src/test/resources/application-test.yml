@@ -1,0 +1,12 @@
+spring:
+  autoconfigure:
+    exclude:
+      - io.architecture.featureflag.config.FeatureGateAutoConfiguration
+
+feature-gate:
+  configcat:
+    sdk-key: ""
+  watch:
+    enabled: false
+  hi:
+    enabled: false
