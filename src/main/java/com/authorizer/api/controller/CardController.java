@@ -86,6 +86,8 @@ public class CardController {
 
         if (request.status() == CardStatus.INACTIVE) {
             card.deactivate();
+        } else if (request.status() == CardStatus.ACTIVE) {
+            card.activate();
         }
         cardRepository.update(card);
 
