@@ -55,8 +55,13 @@ public class AuthorizationService {
         }
 
         Category requestedCategory = merchant.getCategory();
+
+        if (card.getCategoryStatus(requestedCategory) == CategoryStatus.INACTIVE) {
+            return AuthorizationResult.denied("CATEGORY_INACTIVE");
+        }
+
         Optional<Category> sourceCategory = balanceChecker.checkBalance(
-                getBalances(card), requestedCategory, amount
+                card, requestedCategory, amount
         );
 
         if (sourceCategory.isPresent()) {
@@ -67,13 +72,5 @@ public class AuthorizationService {
         }
 
         return AuthorizationResult.denied("INSUFFICIENT_BALANCE");
-    }
-
-    private java.util.Map<Category, Balance> getBalances(Card card) {
-        java.util.Map<Category, Balance> balances = new java.util.EnumMap<>(Category.class);
-        for (Category category : Category.values()) {
-            card.getBalance(category).ifPresent(b -> balances.put(category, b));
-        }
-        return balances;
     }
 }
