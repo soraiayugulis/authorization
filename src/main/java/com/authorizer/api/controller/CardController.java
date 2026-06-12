@@ -4,14 +4,17 @@ import com.authorizer.api.dto.*;
 import com.authorizer.application.repository.CardRepository;
 import com.authorizer.application.repository.TransactionRepository;
 import com.authorizer.domain.*;
+import io.architecture.featureflag.core.FeatureFlagClient;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 @RestController
 @Tag(name = "Cards", description = "Card registration and management endpoints")
@@ -19,10 +22,20 @@ public class CardController {
 
     private final CardRepository cardRepository;
     private final TransactionRepository transactionRepository;
+    private final FeatureFlagClient featureFlagClient;
 
-    public CardController(CardRepository cardRepository, TransactionRepository transactionRepository) {
+    public CardController(CardRepository cardRepository, TransactionRepository transactionRepository, FeatureFlagClient featureFlagClient) {
         this.cardRepository = cardRepository;
         this.transactionRepository = transactionRepository;
+        this.featureFlagClient = featureFlagClient;
+    }
+
+    private <T> ResponseEntity<T> withFeatureFlag(String flagKey, Supplier<ResponseEntity<T>> onActive, Supplier<ResponseEntity<T>> onDisable) {
+        if (featureFlagClient.isActive(flagKey, null)) {
+            return onActive.get();
+        } else {
+            return onDisable.get();
+        }
     }
 
     @Operation(summary = "Register a new card")
@@ -79,19 +92,67 @@ public class CardController {
 
     @Operation(summary = "Update card status")
     @PutMapping("/cards/{cardId}/status")
-    public ResponseEntity<CardResponse> updateStatus(@PathVariable String cardId,
+    public ResponseEntity<?> updateStatus(@PathVariable String cardId,
                                                       @Valid @RequestBody CardStatusUpdateRequest request) {
-        Card card = cardRepository.findById(cardId)
-                .orElseThrow(() -> new CardNotFoundException(cardId));
+        return withFeatureFlag("ft-categories-on-off",
+                () -> {
+                    Card card = cardRepository.findById(cardId)
+                            .orElseThrow(() -> new CardNotFoundException(cardId));
 
-        if (request.status() == CardStatus.INACTIVE) {
-            card.deactivate();
-        } else if (request.status() == CardStatus.ACTIVE) {
-            card.activate();
-        }
-        cardRepository.update(card);
+                    if (request.status() == CardStatus.INACTIVE) {
+                        card.deactivate();
+                    } else if (request.status() == CardStatus.ACTIVE) {
+                        card.activate();
+                    }
+                    cardRepository.update(card);
 
-        return ResponseEntity.ok(CardResponse.from(card));
+                    return ResponseEntity.ok(CardResponse.from(card));
+                },
+                () -> ResponseEntity.status(503).body(new FeatureDisabledResponse(
+                        "FEATURE_DISABLED",
+                        "Feature flag 'ft-categories-on-off' is disabled"
+                )));
+    }
+
+    @Operation(summary = "Update category status")
+    @PutMapping("/cards/{cardId}/categories/{category}/status")
+    public ResponseEntity<?> updateCategoryStatus(@PathVariable String cardId,
+                                                   @PathVariable String category,
+                                                   @Valid @RequestBody CategoryStatusUpdateRequest request) {
+        return withFeatureFlag("ft-categories-on-off",
+                () -> {
+                    Card card = cardRepository.findById(cardId)
+                            .orElseThrow(() -> new CardNotFoundException(cardId));
+
+                    Category cat;
+                    try {
+                        cat = Category.valueOf(category.toUpperCase());
+                    } catch (IllegalArgumentException e) {
+                        throw new IllegalArgumentException("Invalid category: " + category);
+                    }
+
+                    if (card.getBalance(cat).isEmpty() || card.getBalance(cat).get().getAmount().compareTo(BigDecimal.ZERO) == 0) {
+                        throw new IllegalArgumentException("Category not registered on card");
+                    }
+
+                    if (request.status() == CategoryStatus.INACTIVE) {
+                        card.deactivateCategory(cat);
+                    } else if (request.status() == CategoryStatus.ACTIVE) {
+                        card.activateCategory(cat);
+                    }
+                    cardRepository.update(card);
+
+                    return ResponseEntity.ok(new CategoryStatusResponse(cat.name(), card.getCategoryStatus(cat)));
+                },
+                () -> ResponseEntity.status(503).body(new FeatureDisabledResponse(
+                        "FEATURE_DISABLED",
+                        "Feature flag 'ft-categories-on-off' is disabled"
+                )));
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<?> handleIllegalArgumentException(IllegalArgumentException ex) {
+        return ResponseEntity.badRequest().body(new FeatureDisabledResponse("INVALID_REQUEST", ex.getMessage()));
     }
 
     @Operation(summary = "Get card details")
