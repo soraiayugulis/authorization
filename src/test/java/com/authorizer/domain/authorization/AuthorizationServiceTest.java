@@ -182,4 +182,50 @@ class AuthorizationServiceTest {
 
         assertThat(result.isApproved()).isTrue();
     }
+
+    @Test
+    @DisplayName("Transaction denied with CATEGORY_INACTIVE when category is inactive")
+    void shouldDenyWithCategoryInactiveWhenCategoryIsInactive() {
+        activeCard.addBalance(Category.FOOD, new BigDecimal("100.00"));
+        activeCard.deactivateCategory(Category.FOOD);
+
+        AuthorizationResult result = service.authorize(
+                activeCard, foodMerchant, new BigDecimal("50.00"), List.of()
+        );
+
+        assertThat(result.isApproved()).isFalse();
+        assertThat(result.getRejectionReason()).isEqualTo("CATEGORY_INACTIVE");
+        assertThat(activeCard.getBalance(Category.FOOD).get().getAmount())
+                .isEqualByComparingTo(new BigDecimal("100.00"));
+    }
+
+    @Test
+    @DisplayName("Transaction proceeds to balance check when category is active")
+    void shouldProceedToBalanceCheckWhenCategoryIsActive() {
+        activeCard.addBalance(Category.FOOD, new BigDecimal("100.00"));
+
+        AuthorizationResult result = service.authorize(
+                activeCard, foodMerchant, new BigDecimal("50.00"), List.of()
+        );
+
+        assertThat(result.isApproved()).isTrue();
+        assertThat(result.getRejectionReason()).isNull();
+    }
+
+    @Test
+    @DisplayName("MEAL fallback skips inactive FOOD and uses GENERAL")
+    void shouldSkipInactiveFoodInMealFallbackAndUseGeneral() {
+        Merchant mealMerchant = new Merchant("merchant-2", "Restaurant", Category.MEAL);
+        activeCard.addBalance(Category.MEAL, new BigDecimal("10.00"));
+        activeCard.addBalance(Category.FOOD, new BigDecimal("100.00"));
+        activeCard.addBalance(Category.GENERAL, new BigDecimal("50.00"));
+        activeCard.deactivateCategory(Category.FOOD);
+
+        AuthorizationResult result = service.authorize(
+                activeCard, mealMerchant, new BigDecimal("50.00"), List.of()
+        );
+
+        assertThat(result.isApproved()).isTrue();
+        assertThat(result.getSourceCategory()).isEqualTo(Category.GENERAL);
+    }
 }
