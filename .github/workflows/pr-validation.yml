@@ -2,7 +2,7 @@ name: PR Validation
 
 on:
   pull_request:
-    types: [opened]
+    types: [opened, synchronize]
     branches: [main]
 
 jobs:
@@ -36,4 +36,6 @@ jobs:
           cache: maven
 
       - name: Run tests
-        run: mvn test
+        run: mvn test -s .github/maven/settings.xml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

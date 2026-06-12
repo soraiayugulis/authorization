@@ -5,6 +5,14 @@ spring:
   application:
     name: credit-card-authorizer
 
+feature-gate:
+  configcat:
+    sdk-key: ${CONFIGCAT_SDK_KEY}
+  watch:
+    enabled: true
+  hi:
+    enabled: true
+
 logging:
   level:
     com.authorizer: DEBUG
