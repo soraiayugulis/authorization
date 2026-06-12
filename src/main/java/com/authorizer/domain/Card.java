@@ -13,6 +13,7 @@ public class Card {
     private final String holderName;
     private CardStatus status;
     private final Map<Category, Balance> categories;
+    private final Map<Category, CategoryStatus> categoryStatuses;
     private final LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -25,8 +26,10 @@ public class Card {
         this.holderName = holderName;
         this.status = CardStatus.ACTIVE;
         this.categories = new EnumMap<>(Category.class);
+        this.categoryStatuses = new EnumMap<>(Category.class);
         for (Category category : Category.values()) {
             this.categories.put(category, new Balance(BigDecimal.ZERO));
+            this.categoryStatuses.put(category, CategoryStatus.ACTIVE);
         }
         this.createdAt = LocalDateTime.now();
         this.updatedAt = this.createdAt;
@@ -89,10 +92,32 @@ public class Card {
 
     public void deactivate() {
         this.status = CardStatus.INACTIVE;
+        for (Category category : Category.values()) {
+            this.categoryStatuses.put(category, CategoryStatus.INACTIVE);
+        }
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public void activate() {
+        this.status = CardStatus.ACTIVE;
         this.updatedAt = LocalDateTime.now();
     }
 
     public boolean isActive() {
         return this.status == CardStatus.ACTIVE;
+    }
+
+    public CategoryStatus getCategoryStatus(Category category) {
+        return categoryStatuses.get(category);
+    }
+
+    public void activateCategory(Category category) {
+        categoryStatuses.put(category, CategoryStatus.ACTIVE);
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public void deactivateCategory(Category category) {
+        categoryStatuses.put(category, CategoryStatus.INACTIVE);
+        this.updatedAt = LocalDateTime.now();
     }
 }
