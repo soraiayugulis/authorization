@@ -4,6 +4,8 @@ import com.authorizer.api.dto.*;
 import com.authorizer.application.repository.CardRepository;
 import com.authorizer.application.repository.TransactionRepository;
 import com.authorizer.domain.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -12,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
+@Tag(name = "Cards", description = "Card registration and management endpoints")
 public class CardController {
 
     private final CardRepository cardRepository;
@@ -22,6 +25,7 @@ public class CardController {
         this.transactionRepository = transactionRepository;
     }
 
+    @Operation(summary = "Register a new card")
     @PostMapping("/cards")
     public ResponseEntity<CardResponse> registerCard(@Valid @RequestBody CardRegistrationRequest request) {
         Card card = new Card(UUID.randomUUID().toString(), request.number(), request.holderName());
@@ -29,6 +33,7 @@ public class CardController {
         return ResponseEntity.ok(CardResponse.from(card));
     }
 
+    @Operation(summary = "Add balance to a card category")
     @PostMapping("/cards/{cardId}/balance")
     public ResponseEntity<BalanceResponse> addBalance(@PathVariable String cardId,
                                                        @Valid @RequestBody BalanceAdditionRequest request) {
@@ -43,6 +48,7 @@ public class CardController {
                 request.category().name(), balance.getAmount(), balance.getLastUpdated()));
     }
 
+    @Operation(summary = "Query balance for a category")
     @GetMapping("/cards/{cardId}/balance/{category}")
     public ResponseEntity<BalanceResponse> getBalance(@PathVariable String cardId,
                                                        @PathVariable String category) {
@@ -57,6 +63,7 @@ public class CardController {
                 cat.name(), balance.getAmount(), balance.getLastUpdated()));
     }
 
+    @Operation(summary = "Get transaction history for a card")
     @GetMapping("/cards/{cardId}/transactions")
     public ResponseEntity<TransactionHistoryResponse> getTransactionHistory(@PathVariable String cardId) {
         cardRepository.findById(cardId)
@@ -70,6 +77,7 @@ public class CardController {
         return ResponseEntity.ok(new TransactionHistoryResponse(responses));
     }
 
+    @Operation(summary = "Update card status")
     @PutMapping("/cards/{cardId}/status")
     public ResponseEntity<CardResponse> updateStatus(@PathVariable String cardId,
                                                       @Valid @RequestBody CardStatusUpdateRequest request) {
@@ -84,6 +92,7 @@ public class CardController {
         return ResponseEntity.ok(CardResponse.from(card));
     }
 
+    @Operation(summary = "Get card details")
     @GetMapping("/cards/{cardId}")
     public ResponseEntity<CardResponse> getCard(@PathVariable String cardId) {
         Card card = cardRepository.findById(cardId)

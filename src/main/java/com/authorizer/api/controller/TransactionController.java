@@ -6,6 +6,8 @@ import com.authorizer.application.repository.MerchantRepository;
 import com.authorizer.application.repository.TransactionRepository;
 import com.authorizer.domain.*;
 import com.authorizer.domain.authorization.AuthorizationService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -14,6 +16,7 @@ import java.util.Collections;
 import java.util.UUID;
 
 @RestController
+@Tag(name = "Transactions", description = "Transaction authorization endpoint")
 public class TransactionController {
 
     private final AuthorizationService authorizationService;
@@ -31,6 +34,7 @@ public class TransactionController {
         this.transactionRepository = transactionRepository;
     }
 
+    @Operation(summary = "Authorize a transaction")
     @PostMapping("/transactions")
     public ResponseEntity<TransactionResponse> authorize(@Valid @RequestBody TransactionRequest request) {
         Card card = cardRepository.findById(request.cardId())
