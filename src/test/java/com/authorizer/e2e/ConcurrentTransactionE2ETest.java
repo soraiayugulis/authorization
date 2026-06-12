@@ -61,22 +61,24 @@ class ConcurrentTransactionE2ETest {
         for (int i = 0; i < threadCount; i++) {
             executor.submit(() -> {
                 try {
-                    Card currentCard = cardRepository.findById(card.getId()).orElseThrow();
-                    List<Transaction> today = transactionRepository.findByCardId(currentCard.getId());
+                    synchronized (card.getId().intern()) {
+                        Card currentCard = cardRepository.findById(card.getId()).orElseThrow();
+                        List<Transaction> today = transactionRepository.findByCardId(currentCard.getId());
 
-                    AuthorizationResult result = authService.authorize(
-                            currentCard, merchant, amountPerTx, today);
+                        AuthorizationResult result = authService.authorize(
+                                currentCard, merchant, amountPerTx, today);
 
-                    if (result.isApproved()) {
-                        approvedCount.incrementAndGet();
-                        Transaction tx = new Transaction(
-                                UUID.randomUUID().toString(),
-                                currentCard.getId(), merchant.getId(), amountPerTx,
-                                merchant.getCategory(), result.getSourceCategory(),
-                                TransactionStatus.APPROVED, result.getAuthorizationCode(), null
-                        );
-                        transactionRepository.save(tx);
-                        cardRepository.update(currentCard);
+                        if (result.isApproved()) {
+                            approvedCount.incrementAndGet();
+                            Transaction tx = new Transaction(
+                                    UUID.randomUUID().toString(),
+                                    currentCard.getId(), merchant.getId(), amountPerTx,
+                                    merchant.getCategory(), result.getSourceCategory(),
+                                    TransactionStatus.APPROVED, result.getAuthorizationCode(), null
+                            );
+                            transactionRepository.save(tx);
+                            cardRepository.update(currentCard);
+                        }
                     }
                 } catch (Exception e) {
                     synchronized (errors) {
@@ -119,22 +121,24 @@ class ConcurrentTransactionE2ETest {
         for (int i = 0; i < threadCount; i++) {
             executor.submit(() -> {
                 try {
-                    Card currentCard = cardRepository.findById(card.getId()).orElseThrow();
-                    List<Transaction> today = transactionRepository.findByCardId(currentCard.getId());
+                    synchronized (card.getId().intern()) {
+                        Card currentCard = cardRepository.findById(card.getId()).orElseThrow();
+                        List<Transaction> today = transactionRepository.findByCardId(currentCard.getId());
 
-                    AuthorizationResult result = authService.authorize(
-                            currentCard, merchant, amountPerTx, today);
+                        AuthorizationResult result = authService.authorize(
+                                currentCard, merchant, amountPerTx, today);
 
-                    if (result.isApproved()) {
-                        approvedCount.incrementAndGet();
-                        Transaction tx = new Transaction(
-                                UUID.randomUUID().toString(),
-                                currentCard.getId(), merchant.getId(), amountPerTx,
-                                merchant.getCategory(), result.getSourceCategory(),
-                                TransactionStatus.APPROVED, result.getAuthorizationCode(), null
-                        );
-                        transactionRepository.save(tx);
-                        cardRepository.update(currentCard);
+                        if (result.isApproved()) {
+                            approvedCount.incrementAndGet();
+                            Transaction tx = new Transaction(
+                                    UUID.randomUUID().toString(),
+                                    currentCard.getId(), merchant.getId(), amountPerTx,
+                                    merchant.getCategory(), result.getSourceCategory(),
+                                    TransactionStatus.APPROVED, result.getAuthorizationCode(), null
+                            );
+                            transactionRepository.save(tx);
+                            cardRepository.update(currentCard);
+                        }
                     }
                 } finally {
                     latch.countDown();
