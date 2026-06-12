@@ -1,7 +1,9 @@
 package com.authorizer.domain.authorization;
 
 import com.authorizer.domain.*;
+import com.authorizer.domain.fraud.FraudDetectionService;
 import com.authorizer.domain.validation.TransactionAmountValidator;
+import com.authorizer.infrastructure.fraud.BasicFraudDetectionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
@@ -23,7 +25,8 @@ class AuthorizationServiceTest {
                 new TransactionAmountValidator(),
                 new CategoryBalanceChecker(),
                 new DailyTransactionLimitChecker(),
-                new AuthorizationCodeGenerator()
+                new AuthorizationCodeGenerator(),
+                null
         );
 
         activeCard = new Card("card-1", "1234567890123456", "John Doe");
@@ -127,5 +130,56 @@ class AuthorizationServiceTest {
 
         assertThat(result.isApproved()).isTrue();
         assertThat(result.getAuthorizationCode()).matches("[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}");
+    }
+
+    @Test
+    @DisplayName("Transaction denied when fraud detected")
+    void shouldDenyWhenFraudDetected() {
+        AuthorizationService fraudService = new AuthorizationService(
+                new TransactionAmountValidator(),
+                new CategoryBalanceChecker(),
+                new DailyTransactionLimitChecker(),
+                new AuthorizationCodeGenerator(),
+                new BasicFraudDetectionService()
+        );
+        activeCard.addBalance(Category.FOOD, new BigDecimal("500.00"));
+
+        List<Transaction> recent = List.of(
+                new Transaction("tx-1", "card-1", "merchant-1",
+                        new BigDecimal("50.00"), Category.FOOD, Category.FOOD,
+                        TransactionStatus.APPROVED, "C1", null),
+                new Transaction("tx-2", "card-1", "merchant-1",
+                        new BigDecimal("50.00"), Category.FOOD, Category.FOOD,
+                        TransactionStatus.APPROVED, "C2", null),
+                new Transaction("tx-3", "card-1", "merchant-1",
+                        new BigDecimal("50.00"), Category.FOOD, Category.FOOD,
+                        TransactionStatus.APPROVED, "C3", null)
+        );
+
+        AuthorizationResult result = fraudService.authorize(
+                activeCard, foodMerchant, new BigDecimal("50.00"), recent
+        );
+
+        assertThat(result.isApproved()).isFalse();
+        assertThat(result.getRejectionReason()).isEqualTo("FRAUD_DETECTED");
+    }
+
+    @Test
+    @DisplayName("Transaction proceeds when no fraud detected")
+    void shouldProceedWhenNoFraudDetected() {
+        AuthorizationService fraudService = new AuthorizationService(
+                new TransactionAmountValidator(),
+                new CategoryBalanceChecker(),
+                new DailyTransactionLimitChecker(),
+                new AuthorizationCodeGenerator(),
+                new BasicFraudDetectionService()
+        );
+        activeCard.addBalance(Category.FOOD, new BigDecimal("100.00"));
+
+        AuthorizationResult result = fraudService.authorize(
+                activeCard, foodMerchant, new BigDecimal("50.00"), List.of()
+        );
+
+        assertThat(result.isApproved()).isTrue();
     }
 }

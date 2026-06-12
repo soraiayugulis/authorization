@@ -43,7 +43,8 @@ class TransactionControllerTest {
                 new TransactionAmountValidator(),
                 new CategoryBalanceChecker(),
                 new DailyTransactionLimitChecker(),
-                new AuthorizationCodeGenerator()
+                new AuthorizationCodeGenerator(),
+                null
         );
 
         mockMvc = MockMvcBuilders

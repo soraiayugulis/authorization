@@ -1,6 +1,7 @@
 package com.authorizer.domain.authorization;
 
 import com.authorizer.domain.*;
+import com.authorizer.domain.fraud.FraudDetectionService;
 import com.authorizer.domain.validation.TransactionAmountValidator;
 import com.authorizer.domain.validation.ValidationResult;
 
@@ -14,15 +15,18 @@ public class AuthorizationService {
     private final CategoryBalanceChecker balanceChecker;
     private final DailyTransactionLimitChecker dailyLimitChecker;
     private final AuthorizationCodeGenerator codeGenerator;
+    private final FraudDetectionService fraudDetectionService;
 
     public AuthorizationService(TransactionAmountValidator amountValidator,
                                 CategoryBalanceChecker balanceChecker,
                                 DailyTransactionLimitChecker dailyLimitChecker,
-                                AuthorizationCodeGenerator codeGenerator) {
+                                AuthorizationCodeGenerator codeGenerator,
+                                FraudDetectionService fraudDetectionService) {
         this.amountValidator = amountValidator;
         this.balanceChecker = balanceChecker;
         this.dailyLimitChecker = dailyLimitChecker;
         this.codeGenerator = codeGenerator;
+        this.fraudDetectionService = fraudDetectionService;
     }
 
     public AuthorizationResult authorize(Card card, Merchant merchant, BigDecimal amount,
@@ -38,6 +42,16 @@ public class AuthorizationService {
 
         if (!dailyLimitChecker.isWithinLimit(todayTransactions, amount)) {
             return AuthorizationResult.denied("DAILY_LIMIT_EXCEEDED");
+        }
+
+        if (fraudDetectionService != null) {
+            try {
+                if (fraudDetectionService.isFraudulent(card, amount, todayTransactions)) {
+                    return AuthorizationResult.denied("FRAUD_DETECTED");
+                }
+            } catch (Exception e) {
+                // fail-safe: allow transaction if fraud detection fails
+            }
         }
 
         Category requestedCategory = merchant.getCategory();
