@@ -4,6 +4,7 @@ import com.authorizer.api.dto.*;
 import com.authorizer.application.repository.CardRepository;
 import com.authorizer.application.repository.TransactionRepository;
 import com.authorizer.domain.*;
+import com.authorizer.infrastructure.featureflag.FakeFeatureFlagClient;
 import com.authorizer.infrastructure.repository.InMemoryCardRepository;
 import com.authorizer.infrastructure.repository.InMemoryTransactionRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -27,14 +28,17 @@ class CardControllerTest {
     private CardRepository cardRepository;
     private TransactionRepository transactionRepository;
     private ObjectMapper objectMapper;
+    private FakeFeatureFlagClient featureFlagClient;
 
     @BeforeEach
     void setUp() {
         cardRepository = new InMemoryCardRepository();
         transactionRepository = new InMemoryTransactionRepository();
+        featureFlagClient = new FakeFeatureFlagClient();
+        featureFlagClient.setFlag("ft-categories-on-off", true);
         objectMapper = new ObjectMapper();
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new CardController(cardRepository, transactionRepository))
+                .standaloneSetup(new CardController(cardRepository, transactionRepository, featureFlagClient))
                 .build();
     }
 
@@ -221,6 +225,20 @@ class CardControllerTest {
     }
 
     @Test
+    @DisplayName("PUT /cards/{cardId}/status returns 503 when flag is disabled")
+    void shouldReturn503WhenFlagIsDisabled() throws Exception {
+        Card card = saveCard();
+        featureFlagClient.setFlag("ft-categories-on-off", false);
+        CardStatusUpdateRequest request = new CardStatusUpdateRequest(CardStatus.ACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/status", card.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("FEATURE_DISABLED"));
+    }
+
+    @Test
     @DisplayName("PUT /cards/{cardId}/status returns 200 when deactivating already inactive card")
     void shouldReturn200WhenDeactivatingAlreadyInactiveCard() throws Exception {
         Card card = saveCard();
@@ -233,6 +251,120 @@ class CardControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("INACTIVE"));
+    }
+
+    @Test
+    @DisplayName("PUT /cards/{cardId}/categories/{category}/status deactivates category when flag is enabled")
+    void shouldDeactivateCategoryWhenFlagIsEnabled() throws Exception {
+        Card card = saveCard();
+        card.addBalance(Category.FOOD, new BigDecimal("100.00"));
+        cardRepository.update(card);
+        CategoryStatusUpdateRequest request = new CategoryStatusUpdateRequest(CategoryStatus.INACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/categories/{category}/status", card.getId(), "FOOD")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.category").value("FOOD"))
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
+
+        Card updatedCard = cardRepository.findById(card.getId()).orElseThrow();
+        assertThat(updatedCard.getCategoryStatus(Category.FOOD)).isEqualTo(CategoryStatus.INACTIVE);
+    }
+
+    @Test
+    @DisplayName("PUT /cards/{cardId}/categories/{category}/status activates category when flag is enabled")
+    void shouldActivateCategoryWhenFlagIsEnabled() throws Exception {
+        Card card = saveCard();
+        card.addBalance(Category.FOOD, new BigDecimal("100.00"));
+        card.deactivateCategory(Category.FOOD);
+        cardRepository.update(card);
+        CategoryStatusUpdateRequest request = new CategoryStatusUpdateRequest(CategoryStatus.ACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/categories/{category}/status", card.getId(), "FOOD")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.category").value("FOOD"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+
+        Card updatedCard = cardRepository.findById(card.getId()).orElseThrow();
+        assertThat(updatedCard.getCategoryStatus(Category.FOOD)).isEqualTo(CategoryStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("PUT /cards/{cardId}/categories/{category}/status returns 503 when flag is disabled")
+    void shouldReturn503WhenFlagIsDisabledOnCategoryStatus() throws Exception {
+        Card card = saveCard();
+        card.addBalance(Category.FOOD, new BigDecimal("100.00"));
+        cardRepository.update(card);
+        featureFlagClient.setFlag("ft-categories-on-off", false);
+        CategoryStatusUpdateRequest request = new CategoryStatusUpdateRequest(CategoryStatus.INACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/categories/{category}/status", card.getId(), "FOOD")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("FEATURE_DISABLED"));
+    }
+
+    @Test
+    @DisplayName("PUT /cards/{cardId}/categories/{category}/status returns 404 when card does not exist")
+    void shouldReturn404WhenCardDoesNotExistOnCategoryStatus() throws Exception {
+        CategoryStatusUpdateRequest request = new CategoryStatusUpdateRequest(CategoryStatus.INACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/categories/{category}/status", "nonexistent", "FOOD")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("PUT /cards/{cardId}/categories/{category}/status returns 400 when category is invalid")
+    void shouldReturn400WhenCategoryIsInvalid() throws Exception {
+        Card card = saveCard();
+        card.addBalance(Category.FOOD, new BigDecimal("100.00"));
+        cardRepository.update(card);
+        CategoryStatusUpdateRequest request = new CategoryStatusUpdateRequest(CategoryStatus.INACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/categories/{category}/status", card.getId(), "INVALID")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("PUT /cards/{cardId}/categories/{category}/status returns 400 when category not registered on card")
+    void shouldReturn400WhenCategoryNotRegisteredOnCard() throws Exception {
+        Card card = saveCard();
+        card.addBalance(Category.FOOD, new BigDecimal("100.00"));
+        cardRepository.update(card);
+        CategoryStatusUpdateRequest request = new CategoryStatusUpdateRequest(CategoryStatus.INACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/categories/{category}/status", card.getId(), "MEAL")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("PUT /cards/{cardId}/categories/{category}/status returns 200 without change when category already has requested status")
+    void shouldReturn200WithoutChangeWhenCategoryAlreadyHasRequestedStatus() throws Exception {
+        Card card = saveCard();
+        card.addBalance(Category.FOOD, new BigDecimal("100.00"));
+        card.deactivateCategory(Category.FOOD);
+        cardRepository.update(card);
+        CategoryStatusUpdateRequest request = new CategoryStatusUpdateRequest(CategoryStatus.INACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/categories/{category}/status", card.getId(), "FOOD")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.category").value("FOOD"))
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
+
+        Card updatedCard = cardRepository.findById(card.getId()).orElseThrow();
+        assertThat(updatedCard.getCategoryStatus(Category.FOOD)).isEqualTo(CategoryStatus.INACTIVE);
     }
 
     @Test
