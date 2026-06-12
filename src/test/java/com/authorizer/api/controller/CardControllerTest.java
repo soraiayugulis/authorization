@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.math.BigDecimal;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -152,6 +153,86 @@ class CardControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("PUT /cards/{cardId}/status activates card when status is ACTIVE")
+    void shouldActivateCardWhenStatusIsActive() throws Exception {
+        Card card = saveCard();
+        card.deactivate();
+        cardRepository.update(card);
+        CardStatusUpdateRequest request = new CardStatusUpdateRequest(CardStatus.ACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/status", card.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+    }
+
+    @Test
+    @DisplayName("PUT /cards/{cardId}/status cascades all categories to INACTIVE when card is deactivated")
+    void shouldCascadeAllCategoriesToInactiveWhenCardIsDeactivated() throws Exception {
+        Card card = saveCard();
+        card.addBalance(Category.FOOD, new BigDecimal("100.00"));
+        cardRepository.update(card);
+        CardStatusUpdateRequest request = new CardStatusUpdateRequest(CardStatus.INACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/status", card.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
+
+        Card updatedCard = cardRepository.findById(card.getId()).orElseThrow();
+        assertThat(updatedCard.getCategoryStatus(Category.FOOD)).isEqualTo(CategoryStatus.INACTIVE);
+    }
+
+    @Test
+    @DisplayName("PUT /cards/{cardId}/status does not restore category statuses when card is reactivated")
+    void shouldNotRestoreCategoryStatusesWhenCardIsReactivated() throws Exception {
+        Card card = saveCard();
+        card.addBalance(Category.FOOD, new BigDecimal("100.00"));
+        card.deactivate();
+        cardRepository.update(card);
+        CardStatusUpdateRequest request = new CardStatusUpdateRequest(CardStatus.ACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/status", card.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+
+        Card updatedCard = cardRepository.findById(card.getId()).orElseThrow();
+        assertThat(updatedCard.getCategoryStatus(Category.FOOD)).isEqualTo(CategoryStatus.INACTIVE);
+    }
+
+    @Test
+    @DisplayName("PUT /cards/{cardId}/status returns 200 when activating already active card")
+    void shouldReturn200WhenActivatingAlreadyActiveCard() throws Exception {
+        Card card = saveCard();
+        CardStatusUpdateRequest request = new CardStatusUpdateRequest(CardStatus.ACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/status", card.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+    }
+
+    @Test
+    @DisplayName("PUT /cards/{cardId}/status returns 200 when deactivating already inactive card")
+    void shouldReturn200WhenDeactivatingAlreadyInactiveCard() throws Exception {
+        Card card = saveCard();
+        card.deactivate();
+        cardRepository.update(card);
+        CardStatusUpdateRequest request = new CardStatusUpdateRequest(CardStatus.INACTIVE);
+
+        mockMvc.perform(put("/cards/{cardId}/status", card.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
     }
 
     @Test
